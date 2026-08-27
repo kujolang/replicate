@@ -1,0 +1,5 @@
+from replicate import create_client, create_prediction
+
+client := create_client({"model": "black-forest-labs/flux-schnell"})
+prediction := create_prediction(client, {"input": {"prompt": "A monochrome Kujo mascot"}})
+print(prediction["data"]["status"])

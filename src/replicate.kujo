@@ -1,0 +1,43 @@
+func get(obj, key, fallback) { if type(obj) == "dict" && has_key(obj, key) { return obj[key] }; return fallback }
+func trim_slash(value) { result := trim(value); if ends_with(result, "/") { return substring(result, 0, len(result) - 1) }; return result }
+func host_of(url) { parts := split(url, "/"); if len(parts) >= 3 { return lower(parts[2]) }; return "" }
+func valid_host(url) {
+	if type(url) != "string" || trim(url) == "" { return "Replicate base URL must be non-empty." }
+	value := trim_slash(url)
+	if contains(value, "@") || contains(value, "?") || contains(value, "#") || contains(value, "\r") || contains(value, "\n") { return "Replicate base URL is unsafe." }
+	if host_of(value) != "api.replicate.com" { return "Replicate base URL host is not approved." }
+	if contains(lower(value), "http://") { return "Remote Replicate endpoints must use HTTPS." }
+	if contains(lower(value), "https://") { return "" }
+	return "Replicate base URL must use HTTPS."
+}
+func create_client_impl(config) {
+	if type(config) != "dict" { config := {} }
+	base_url := trim_slash(get(config, "base_url", "https://api.replicate.com"))
+	token := get(config, "token", env("REPLICATE_API_TOKEN")); if type(token) != "string" { token := "" }
+	return {"base_url": base_url, "token": token, "model": get(config, "model", ""), "timeout": get(config, "timeout", 60.0), "transport": get(config, "transport", null), "validation_error": valid_host(base_url)}
+}
+func headers(client) { result := {"Content-Type": "application/json"}; if client["token"] != "" { result["Authorization"] := "Bearer " + client["token"] }; return result }
+func transport_for(client) { if type(get(client, "transport", null)) == "function" { return client["transport"] }; return http_request }
+func request(client, method, path, payload, wait) {
+	if client["validation_error"] != "" { return {"ok": false, "message": client["validation_error"]} }
+	body := ""; if type(payload) == "dict" { body := to_json(payload) }
+	request_headers := headers(client); if wait { request_headers["Prefer"] := "wait" }
+	o := {"method": method, "timeout": client["timeout"], "_headers": request_headers}; if body != "" { o["_body"] := body }
+	result := transport_for(client)(client["base_url"] + path, o)
+	match result {
+		case Err(error): { return {"ok": false, "message": redact(to_string(error), client["token"])} }
+		case Ok(response): {
+		status := get(response, "_status", 0); raw := get(response, "_body", ""); parsed := null
+		try { parsed = parse_json(raw) } except err { parsed = {"raw": raw} }
+		if status < 200 || status > 299 { return {"ok": false, "status_code": status, "message": redact(to_string(get(parsed, "detail", "Replicate request failed")), client["token"]), "data": parsed} }
+		return {"ok": true, "status_code": status, "data": parsed}
+		}
+	}
+}
+func redact(value, secret) { if type(value) == "string" && type(secret) == "string" && secret != "" { return replace(value, secret, "[REDACTED]") }; return value }
+export create_client := create_client_impl
+export create_prediction := func(client, options) { payload := options; if type(payload) != "dict" { payload := {} }; if has_key(payload, "version") == 0 && client["model"] != "" { payload["version"] := client["model"] }; wait := get(payload, "wait", false); return request(client, "POST", "/v1/predictions", payload, wait) }
+export get_prediction := func(client, prediction_id) { return request(client, "GET", "/v1/predictions/" + prediction_id, {}, false) }
+export cancel_prediction := func(client, prediction_id) { return request(client, "POST", "/v1/predictions/" + prediction_id + "/cancel", {}, false) }
+export list_models := func(client) { return request(client, "GET", "/v1/models", {}, false) }
+export list_deployments := func(client) { return request(client, "GET", "/v1/deployments", {}, false) }

@@ -1,0 +1,5 @@
+test_setup { from replicate import create_client }
+test "installed root export resolves" {
+	client := create_client({"token": "fixture-token"})
+	assert_equal(client["base_url"], "https://api.replicate.com")
+}

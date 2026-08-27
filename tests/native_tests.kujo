@@ -1,0 +1,23 @@
+test_setup { from src.replicate import create_client, create_prediction, get_prediction, cancel_prediction }
+
+test "prediction creation uses native model and wait semantics" {
+	client := create_client({"token": "fixture-token", "model": "owner/model", "transport": func(url, options) {
+		assert_equal(url, "https://api.replicate.com/v1/predictions")
+		assert_equal(options["_headers"]["Authorization"], "Bearer fixture-token")
+		assert_equal(options["_headers"]["Prefer"], "wait")
+		return Ok({"_status": 201, "_body": "{\"id\":\"pred_1\",\"status\":\"succeeded\",\"output\":[\"https://files.example/out\"]}"})
+	}})
+	result := create_prediction(client, {"input": {"prompt": "hello"}, "wait": true})
+	assert_true(result["ok"])
+}
+
+test "prediction lifecycle paths are native" {
+	client := create_client({"transport": func(url, options) { assert_equal(contains(url, "/v1/predictions/pred_1"), 1); return Ok({"_status": 200, "_body": "{\"id\":\"pred_1\",\"status\":\"processing\"}"}) }})
+	assert_true(get_prediction(client, "pred_1")["ok"])
+	assert_true(cancel_prediction(client, "pred_1")["ok"])
+}
+
+test "unsafe endpoint is rejected" {
+	client := create_client({"base_url": "https://user:pass@api.replicate.com", "token": "fixture-secret", "transport": func(url, options) { return Err("fixture-secret") }})
+	assert_true(client["validation_error"] != "")
+}
