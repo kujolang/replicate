@@ -34,7 +34,8 @@ func client_error(client) {
 func create_client_impl(config) {
 	base_url := get(config, "base_url", ORIGIN)
 	if approved_origin(base_url) { base_url = ORIGIN }
-	token := get(config, "token", env("REPLICATE_API_TOKEN"))
+	token := get(config, "token", null)
+	if type(config) != "dict" || has_key(config, "token") == 0 { token = env("REPLICATE_API_TOKEN") }
 	if type(token) == "null" { token = "" }
 	client := {
 		"base_url": base_url,
