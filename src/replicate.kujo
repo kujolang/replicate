@@ -49,12 +49,16 @@ func create_client_impl(config) {
 	return client
 }
 
-func utf8_size(raw) {
+func json_within_limit(raw) {
+	characters := len(raw)
+	if characters > JSON_LIMIT { return false }
+	# Every UTF-8 scalar occupies at most four bytes.
+	if characters <= JSON_LIMIT / 4 { return true }
 	encoded := encode_base64(raw)
 	count := len(encoded) * 3 / 4
-	if ends_with(encoded, "==") { return count - 2 }
-	if ends_with(encoded, "=") { return count - 1 }
-	return count
+	if ends_with(encoded, "==") { count = count - 2 }
+	else if ends_with(encoded, "=") { count = count - 1 }
+	return count <= JSON_LIMIT
 }
 
 func redact(text, secret) {
@@ -62,8 +66,8 @@ func redact(text, secret) {
 	return replace(text, secret, "[REDACTED]")
 }
 
-func redact_data(value, secret) {
-	if secret == "" { return value }
+func redact_data(value, raw, secret) {
+	if secret == "" || (contains(raw, secret) == 0 && contains(raw, "\\") == 0) { return value }
 	if type(value) == "string" { return redact(value, secret) }
 	if type(value) != "dict" && type(value) != "array" { return value }
 
@@ -94,20 +98,20 @@ func response_result(response, token) {
 		return {"ok": false, "message": "Replicate transport returned an invalid HTTP status."}
 	}
 	raw := get(response, "_body", "")
-	if type(raw) != "string" || utf8_size(raw) > JSON_LIMIT {
+	if type(raw) != "string" || json_within_limit(raw) == false {
 		return {"ok": false, "status_code": status, "message": "Replicate response exceeds the JSON boundary or has an invalid body."}
 	}
 	decoded := decode_response(raw)
 	if status < 200 || status > 299 {
 		safe := {"raw": redact(raw, token)}
-		if decoded["parsed"] { safe = redact_data(decoded["data"], token) }
+		if decoded["parsed"] { safe = redact_data(decoded["data"], raw, token) }
 		detail := get(safe, "detail", "Replicate request failed.")
 		return {"ok": false, "status_code": status, "message": redact(to_string(detail), token), "data": safe}
 	}
 	if type(decoded["data"]) != "dict" {
 		return {"ok": false, "status_code": status, "message": "Replicate response must be a JSON object."}
 	}
-	return {"ok": true, "status_code": status, "data": redact_data(decoded["data"], token)}
+	return {"ok": true, "status_code": status, "data": redact_data(decoded["data"], raw, token)}
 }
 
 func request(client, method, path, payload, wait_header) {
@@ -125,7 +129,7 @@ func request(client, method, path, payload, wait_header) {
 	if type(payload) == "dict" {
 		body := ""
 		try { body = to_json(payload) } except err { return {"ok": false, "message": "Replicate request must be valid JSON."} }
-		if utf8_size(body) > JSON_LIMIT { return {"ok": false, "message": "Replicate request exceeds the 1 MiB JSON limit."} }
+		if json_within_limit(body) == false { return {"ok": false, "message": "Replicate request exceeds the 1 MiB JSON limit."} }
 		headers["Content-Type"] := "application/json"
 		options["_headers"] := headers
 		options["_body"] := body
