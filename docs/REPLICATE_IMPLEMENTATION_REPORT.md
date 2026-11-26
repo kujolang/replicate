@@ -13,7 +13,7 @@ and preserve model outputs and status data.
 
 ## Evidence Date
 
-2026-08-27.
+2026-11-26.
 
 ## Protocol Classification
 
@@ -26,7 +26,7 @@ wait, status, output, error, and cancellation.
 
 ## Native API Coverage
 
-Create, get, cancel predictions, list models, and list deployments.
+Create predictions through version, official-model, or deployment routes. Inspect or cancel a prediction and list models and deployments.
 
 ## AI SDK Applicability Matrix
 
@@ -43,7 +43,7 @@ Create, get, cancel predictions, list models, and list deployments.
 
 ## Kujo Requirement
 
-Kujo `>= 1.0.2`.
+Kujo `>= 1.2.0` for native redirect, destination, DNS, and read-size controls.
 
 ## Dependencies
 
@@ -51,9 +51,7 @@ No AI SDK dependency; no meaningful stable normalized chat operation is claimed.
 
 ## Authentication and Security
 
-`REPLICATE_API_TOKEN` is Bearer authentication to `api.replicate.com` only.
-Embedded credentials, remote HTTP, unexpected hosts, and secret leakage are
-blocked or redacted. Output URLs are returned as references and never fetched
+`REPLICATE_API_TOKEN` authenticates requests to the pinned HTTPS origin. The transport rejects redirects and private addresses, pins DNS, bounds JSON, and masks the configured token in response strings and error data. Output URLs are returned as references and never fetched
 automatically.
 
 ## Async/Job Lifecycle
@@ -67,18 +65,15 @@ Not claimed in this release.
 
 ## Tests
 
-Three deterministic native tests cover request shape, lifecycle paths, and host
-validation. `scripts/release_quality_gate.sh` is the blocking offline gate.
+Deterministic tests cover native routes, lifecycle verbs, wait headers, transport policy, credential handling, invalid response shapes, and UTF-8 byte limits. `scripts/release_quality_gate.sh` is the blocking offline gate.
 
 ## Clean-Room Install / Installed Consumer Smoke
 
-PASS — immutable v0.1.0 distribution, lockfile installation/reinstallation,
-manifest validation, and root client import were verified from a fresh project
-with `KUJO_MODULE_PATH` unset.
+The immutable v0.1.0 tag is retained for reproducibility. The offline installed-consumer smoke exercises the root import and deterministic prediction from a fresh Kennel consumer.
 
 ## Live Validation
 
-SKIPPED — credentials/environment unavailable.
+The audit used credential-free fixtures and disabled network access during test execution.
 
 ## AI SDK Changes / Kujo Changes / Kennel Changes
 

@@ -1,6 +1,6 @@
 # Replicate Provider for Kujo
 
-[![Version](https://img.shields.io/badge/version-0.1.0-black)](https://github.com/kujolang/replicate/releases/tag/v0.1.0)
+[![Version](https://img.shields.io/badge/version-0.1.0-black)](https://github.com/kujolang/replicate/tree/v0.1.0)
 [![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-black)](https://github.com/kujolang/kujo)
 
@@ -10,12 +10,20 @@ and file references.
 
 ## Install
 
+Use the standalone Kennel package manager. [Kennel](https://github.com/kujolang/kennel)
+
 ```bash
-kujo kennel add github:kujolang/replicate@v0.1.0
-kujo kennel install
+kennel add github:kujolang/replicate@v0.1.0
+kennel install
 ```
 
-## 30-second quick start
+This checkout requires Kujo 1.2.0 or later for transport-level redirect and
+response limits. To install this checkout in a consumer project, use
+`kennel add file:/path/to/replicate --alias replicate`. The
+`v0.1.0` tag remains available for reproduction with its original runtime
+requirements.
+
+## Quick start
 
 ```kujo
 from replicate import create_client, create_prediction
@@ -30,7 +38,11 @@ prediction := create_prediction(client, {
     },
 })
 
-print(prediction["data"]["status"])
+if prediction["ok"] {
+    print(prediction["data"]["status"])
+} else {
+    print(prediction["message"])
+}
 ```
 
 ## Native Provider API
@@ -73,8 +85,10 @@ the semantic contract is explicit.
 ## Authentication and security
 
 Set `REPLICATE_API_TOKEN`. Credentials are sent only to
-`https://api.replicate.com`, embedded URL credentials and remote HTTP are
-rejected, and errors redact the token.
+the approved `https://api.replicate.com` origin. Requests disable redirects,
+reject private network destinations, and pin DNS for the connection. JSON
+requests and responses are limited to 1 MiB. A configured token is masked in
+response strings, including nested error data.
 
 ## Testing and docs
 

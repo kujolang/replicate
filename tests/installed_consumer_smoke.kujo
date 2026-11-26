@@ -1,5 +1,12 @@
-test_setup { from replicate import create_client }
-test "installed root export resolves" {
-	client := create_client({"token": "fixture-token"})
+test_setup { from replicate import create_client, create_prediction }
+
+test "installed root export sends a fixture prediction" {
+	client := create_client({"token": "", "model": "owner/model", "transport": func(url, options) {
+		assert_equal(url, "https://api.replicate.com/v1/models/owner/model/predictions")
+		return Ok({"_status": 201, "_body": "{\"id\":\"installed-fixture\",\"status\":\"succeeded\"}"})
+	}})
 	assert_equal(client["base_url"], "https://api.replicate.com")
+	result := create_prediction(client, {"input": {"prompt": "fixture"}})
+	assert_true(result["ok"])
+	assert_equal(result["data"]["id"], "installed-fixture")
 }

@@ -9,11 +9,11 @@ Contract version: `1.0.1`.
 | AI SDK adapter | N/A | Prediction/media lifecycle has no stable chat semantic. |
 | Honest capabilities | PASS | Native-only surface is explicit. |
 | Authentication/security | PASS | Host policy, HTTPS, redaction, and credential checks. |
-| Deterministic tests | PASS | Three credential-free fixture tests. |
+| Deterministic tests | PASS | Credential-free fixture tests and native policy checks. |
 | Kennel manifest/exports | PASS | Valid manifest, Kujo minimum, explicit exports. |
-| Clean-room distribution | PASS | Fresh tag install, lockfile reinstall, and validation. |
-| Installed consumer | PASS | Root client import/config smoke. |
-| Release metadata | PASS | Immutable v0.1.0 tag and remote commit verified. |
+| Clean-room distribution | PASS | Fresh file install and lockfile replay for this source. |
+| Installed consumer | PASS | Root client import and model prediction fixture. |
+| Release metadata | PASS | Immutable v0.1.0 tag verified as the release baseline. |
 | Documentation/agent guidance | PASS | README, report, conformance, example, AGENTS. |
 
 All applicable Contract v1 MUST requirements pass. AI SDK integration is N/A by

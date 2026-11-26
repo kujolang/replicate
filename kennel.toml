@@ -16,10 +16,10 @@ public_api = true
 notes = "Native prediction lifecycle APIs are early."
 
 [kujo]
-minimum_version = "1.0.2"
+minimum_version = "1.2.0"
 entry = "replicate.kujo"
 sources = ["src", "."]
-includes = ["README.md", "CHANGELOG.md", "docs", "examples", "tests", "AGENTS.md"]
+includes = ["README.md", "CHANGELOG.md", "docs", "examples", "tests", "scripts", "AGENTS.md"]
 excludes = [".git", "kennel_packages", "dist", "build", "node_modules", ".loop-engineering"]
 
 [build]
