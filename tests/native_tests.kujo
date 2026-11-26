@@ -1,23 +1,135 @@
-test_setup { from src.replicate import create_client, create_prediction, get_prediction, cancel_prediction }
+test_setup {
+	from src.replicate import create_client, create_prediction, get_prediction, cancel_prediction, list_models, list_deployments
+}
 
-test "prediction creation uses native model and wait semantics" {
+test "official model prediction uses its native route and wait header" {
 	client := create_client({"token": "fixture-token", "model": "owner/model", "transport": func(url, options) {
-		assert_equal(url, "https://api.replicate.com/v1/predictions")
+		assert_equal(url, "https://api.replicate.com/v1/models/owner/model/predictions")
+		assert_equal(options["method"], "POST")
+		assert_equal(options["redirects"], "none")
+		assert_equal(options["destination_policy"], "deny_private")
+		assert_true(options["pin_dns"])
+		assert_equal(options["max_response_bytes"], 1048576)
 		assert_equal(options["_headers"]["Authorization"], "Bearer fixture-token")
 		assert_equal(options["_headers"]["Prefer"], "wait")
+		payload := parse_json(options["_body"])
+		assert_equal(payload, {"input": {"prompt": "hello"}})
 		return Ok({"_status": 201, "_body": "{\"id\":\"pred_1\",\"status\":\"succeeded\",\"output\":[\"https://files.example/out\"]}"})
 	}})
 	result := create_prediction(client, {"input": {"prompt": "hello"}, "wait": true})
 	assert_true(result["ok"])
+	assert_equal(result["data"]["output"], ["https://files.example/out"])
 }
 
-test "prediction lifecycle paths are native" {
-	client := create_client({"transport": func(url, options) { assert_equal(contains(url, "/v1/predictions/pred_1"), 1); return Ok({"_status": 200, "_body": "{\"id\":\"pred_1\",\"status\":\"processing\"}"}) }})
+test "versioned prediction preserves the version and native request fields" {
+	client := create_client({"token": "", "transport": func(url, options) {
+		assert_equal(url, "https://api.replicate.com/v1/predictions")
+		assert_equal(options["_headers"]["Prefer"], "wait=45")
+		assert_equal(has_key(options["_headers"], "Authorization"), 0)
+		payload := parse_json(options["_body"])
+		assert_equal(payload["version"], "owner/model:abc123")
+		assert_equal(payload["webhook"], "https://example.invalid/notify")
+		assert_equal(has_key(payload, "wait"), 0)
+		return Ok({"_status": 201, "_body": "{\"id\":\"pred_1\",\"status\":\"starting\"}"})
+	}})
+	assert_true(create_prediction(client, {"input": {}, "version": "owner/model:abc123", "wait": 45, "webhook": "https://example.invalid/notify"})["ok"])
+}
+
+test "deployment creation uses its native route" {
+	client := create_client({"base_url": "https://api.replicate.com/v1/", "deployment": "owner/deployment", "token": "", "transport": func(url, options) {
+		assert_equal(url, "https://api.replicate.com/v1/deployments/owner/deployment/predictions")
+		assert_equal(parse_json(options["_body"]), {"input": {}})
+		return Ok({"_status": 201, "_body": "{\"status\":\"starting\"}"})
+	}})
+	assert_true(create_prediction(client, {"input": {}})["ok"])
+}
+
+test "prediction lifecycle uses specific verbs and body-free status requests" {
+	client := create_client({"token": "", "transport": func(url, options) {
+		path := "https://api.replicate.com/v1/predictions/pred_1"
+		if options["method"] == "GET" { assert_equal(url, path) }
+		else { assert_equal(url, path + "/cancel"); assert_equal(options["method"], "POST") }
+		assert_equal(has_key(options, "_body"), 0)
+		return Ok({"_status": 200, "_body": "{\"id\":\"pred_1\",\"status\":\"processing\"}"})
+	}})
 	assert_true(get_prediction(client, "pred_1")["ok"])
 	assert_true(cancel_prediction(client, "pred_1")["ok"])
 }
 
-test "unsafe endpoint is rejected" {
-	client := create_client({"base_url": "https://user:pass@api.replicate.com", "token": "fixture-secret", "transport": func(url, options) { return Err("fixture-secret") }})
-	assert_true(client["validation_error"] != "")
+test "listing preserves pagination references without following them" {
+	client := create_client({"token": "", "transport": func(url, options) {
+		assert_true(url == "https://api.replicate.com/v1/models" || url == "https://api.replicate.com/v1/deployments")
+		assert_equal(options["method"], "GET")
+		return Ok({"_status": 200, "_body": "{\"next\":\"https://api.replicate.com/v1/models?cursor=fixture\",\"results\":[]}"})
+	}})
+	assert_equal(list_models(client)["data"]["next"], "https://api.replicate.com/v1/models?cursor=fixture")
+	assert_equal(list_deployments(client)["data"]["results"], [])
+}
+
+test "discarded validation metadata cannot authorize a different origin" {
+	client := create_client({"token": "fixture-secret", "transport": func(url, options) {
+		assert_true(false)
+		return Err("unexpected fixture request")
+	}})
+	client["base_url"] := "https://example.invalid"
+	assert_equal(get_prediction(client, "pred_1")["ok"], false)
+	assert_true(create_client({"base_url": "http://api.replicate.com", "token": ""})["validation_error"] != "")
+}
+
+test "invalid request shapes are rejected before calling transport" {
+	client := create_client({"model": "owner/model", "token": "", "transport": func(url, options) {
+		assert_true(false)
+		return Err("unexpected fixture request")
+	}})
+	assert_equal(create_prediction(client, {})["ok"], false)
+	assert_equal(create_prediction(client, {"input": [], "wait": true})["ok"], false)
+	assert_equal(create_prediction(client, {"input": {}, "wait": 61})["ok"], false)
+	assert_equal(get_prediction(client, "")["ok"], false)
+	assert_equal(cancel_prediction(client, ["pred_1"])["ok"], false)
+}
+
+test "configuration rejects invalid credentials and timeout values" {
+	assert_true(create_client({"token": "fixture token"})["validation_error"] != "")
+	assert_true(create_client({"token": "" ,"timeout": -1})["validation_error"] != "")
+	assert_true(create_client({"token": "" ,"timeout": 601})["validation_error"] != "")
+}
+
+test "JSON error data and credential-escaped fields are scrubbed" {
+	client := create_client({"token": "fixture-secret", "transport": func(url, options) {
+		return Ok({"_status": 429, "_body": "{\"detail\":\"fixture-secret unavailable\",\"nested\":[{\"value\":\"\\u0066ixture-secret\"}],\"fixture-secret\":7}"})
+	}})
+	result := list_models(client)
+	assert_equal(result["ok"], false)
+	assert_equal(result["status_code"], 429)
+	assert_equal(result["message"], "[REDACTED] unavailable")
+	assert_equal(result["data"]["nested"][0]["value"], "[REDACTED]")
+	assert_equal(result["data"]["[REDACTED]"], 7)
+}
+
+test "transport errors and non-JSON error bodies are scrubbed" {
+	client := create_client({"token": "fixture-secret", "transport": func(url, options) {
+		return Err("connection failed fixture-secret")
+	}})
+	assert_equal(list_models(client)["message"], "connection failed [REDACTED]")
+	client["transport"] := func(url, options) { return Ok({"_status": 503, "_body": "response for fixture-secret"}) }
+	assert_equal(list_models(client)["data"]["raw"], "response for [REDACTED]")
+}
+
+test "unexpected successful HTTP bodies return a structured error" {
+	client := create_client({"token": "", "transport": func(url, options) {
+		return Ok({"_status": 200, "_body": "not valid JSON"})
+	}})
+	assert_equal(list_models(client)["ok"], false)
+	client["transport"] := func(url, options) { return Ok({"_status": "200", "_body": "{}"}) }
+	assert_equal(list_models(client)["ok"], false)
+}
+
+test "request and fixture response enforce UTF-8 byte limits" {
+	client := create_client({"token": "", "model": "owner/model", "transport": func(url, options) {
+		assert_true(false)
+		return Err("unexpected fixture request")
+	}})
+	assert_equal(create_prediction(client, {"input": {"text": repeat("é", 525000)}})["ok"], false)
+	client["transport"] := func(url, options) { return Ok({"_status": 200, "_body": repeat("é", 525000)}) }
+	assert_equal(list_models(client)["ok"], false)
 }
