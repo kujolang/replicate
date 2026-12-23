@@ -1,6 +1,6 @@
 [package]
 name = "replicate"
-version = "0.1.0"
+version = "0.2.0"
 description = "Native Replicate prediction lifecycle client for Kujo."
 license = "MIT"
 authors = ["Kujolang <contact@kujolang.ai>"]

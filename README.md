@@ -1,6 +1,6 @@
 # Replicate Provider for Kujo
 
-[![Version](https://img.shields.io/badge/version-0.1.0-black)](https://github.com/kujolang/replicate/tree/v0.1.0)
+[![Version](https://img.shields.io/badge/version-0.2.0-black)](https://github.com/kujolang/replicate/releases/tag/v0.2.0)
 [![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-black)](https://github.com/kujolang/kujo)
 
@@ -10,18 +10,18 @@ and file references.
 
 ## Install
 
+Verified offline with Kujo 1.11.0 and Kennel 1.2.1.
+
 Use the standalone Kennel package manager. [Kennel](https://github.com/kujolang/kennel)
 
 ```bash
-kennel add github:kujolang/replicate@v0.1.0
+kennel add github:kujolang/replicate@v0.2.0
 kennel install
 ```
 
 This checkout requires Kujo 1.2.0 or later for transport-level redirect and
 response limits. To install this checkout in a consumer project, use
-`kennel add file:/path/to/replicate --alias replicate`. The
-`v0.1.0` tag remains available for reproduction with its original runtime
-requirements.
+`kennel add file:/path/to/replicate --alias replicate`.
 
 ## Quick start
 
